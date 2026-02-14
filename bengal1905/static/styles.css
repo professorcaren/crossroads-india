@@ -308,6 +308,12 @@ main {
   margin-top: 12px;
 }
 
+.narration .timeline-event {
+  margin-top: 24px;
+  border-left-color: var(--gold);
+  background: rgba(184, 150, 62, 0.08);
+}
+
 /* ─── Stats Panel (Colonial Ledger) ─── */
 .stats {
   display: grid;
@@ -708,6 +714,235 @@ button.secondary:disabled {
     letter-spacing: 0.15em;
     font-size: 0.8rem;
   }
+}
+
+/* ─── History Panel ─── */
+.history-panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-medium);
+}
+
+.history-panel-header h3 {
+  font-family: 'Playfair Display', serif;
+  font-size: 1.4rem;
+  margin: 0;
+  color: var(--text-primary);
+}
+
+.history-close {
+  background: none;
+  border: none;
+  font-size: 1.5rem;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 0.2s;
+}
+
+.history-close:hover {
+  color: var(--text-primary);
+}
+
+.history-content {
+  max-height: 60vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.history-entry {
+  background: var(--bg-panel-alt);
+  padding: 14px 18px;
+  border-left: 3px solid var(--copper);
+  border-radius: 2px;
+}
+
+.history-header {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.85rem;
+  margin-bottom: 8px;
+  color: var(--text-muted);
+}
+
+.history-turn {
+  font-family: 'Special Elite', monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.history-date {
+  font-family: 'Special Elite', monospace;
+  letter-spacing: 0.05em;
+}
+
+.history-choice {
+  font-size: 1rem;
+  color: var(--text-primary);
+  margin-bottom: 8px;
+  line-height: 1.5;
+}
+
+.history-effects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.88rem;
+}
+
+.history-effect {
+  background: rgba(90, 68, 38, 0.08);
+  padding: 3px 8px;
+  border-radius: 2px;
+  font-family: 'Special Elite', monospace;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.history-flags {
+  margin-top: 8px;
+  font-size: 0.82rem;
+  font-style: italic;
+  color: var(--text-muted);
+}
+
+.history-empty {
+  text-align: center;
+  color: var(--text-muted);
+  font-style: italic;
+  padding: 40px 20px;
+}
+
+#toggleHistoryBtn {
+  margin-top: 16px;
+  align-self: center;
+}
+
+/* ─── Keyboard Shortcuts ─── */
+.shortcut-hint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  background: var(--indigo);
+  color: var(--gold-text);
+  border-radius: 3px;
+  font-family: 'Special Elite', monospace;
+  font-size: 0.75rem;
+  font-weight: 600;
+  margin-right: 8px;
+  flex-shrink: 0;
+  border: 1px solid rgba(212, 183, 106, 0.2);
+}
+
+.keyboard-hints {
+  display: block;
+  margin-top: 8px;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  opacity: 0.7;
+}
+
+@media (max-width: 640px) {
+  .keyboard-hints {
+    display: none;
+  }
+}
+
+/* ─── Export Controls ─── */
+.export-controls {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+}
+
+.export-controls button {
+  flex: 1 1 auto;
+  min-width: 140px;
+  font-size: 0.88rem;
+  padding: 10px 16px;
+}
+
+@media (max-width: 640px) {
+  .export-controls {
+    flex-direction: column;
+  }
+
+  .export-controls button {
+    width: 100%;
+  }
+}
+
+/* ─── Historical Note Panel ─── */
+.historical-note-panel {
+  background: linear-gradient(135deg, var(--bg-panel) 0%, var(--bg-panel-alt) 100%);
+  border-left: 4px solid var(--indigo);
+}
+
+.historical-note-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid var(--indigo);
+}
+
+.historical-note-header h3 {
+  font-family: 'Playfair Display', serif;
+  font-size: 1.3rem;
+  margin: 0;
+  color: var(--indigo);
+}
+
+.historical-note-text {
+  line-height: 1.8;
+  font-size: 1.02rem;
+  color: var(--text-secondary);
+  margin-bottom: 20px;
+}
+
+.historical-note-text p {
+  margin: 0 0 14px;
+}
+
+.historical-note-text strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+/* ─── Stats Trend Charts ─── */
+.stat-chart {
+  margin-top: 8px;
+  opacity: 0.5;
+  transition: opacity 0.2s;
+}
+
+.stat:hover .stat-chart {
+  opacity: 0.8;
+}
+
+.stat-good .stat-chart {
+  color: var(--sage);
+}
+
+.stat-warning .stat-chart {
+  color: var(--gold);
+}
+
+.stat-critical .stat-chart {
+  color: var(--red-seal);
+}
+
+.stat-neutral .stat-chart {
+  color: var(--copper);
 }
 
 /* ─── Reduced Motion ─── */

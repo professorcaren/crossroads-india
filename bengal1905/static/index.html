@@ -34,9 +34,42 @@
     <div id="narration" class="narration"></div>
     <div id="options" class="options"></div>
     <div id="statusMessage" class="status"></div>
-    <div class="footer">Choose one directive to proceed.</div>
+    <button type="button" id="toggleHistoryBtn" class="secondary" onclick="toggleHistoryPanel()">📜 View Decision Log</button>
+    <div class="export-controls">
+      <button type="button" class="secondary" onclick="downloadTranscript('txt')" title="Download as text file">
+        📄 Download Transcript
+      </button>
+      <button type="button" class="secondary" onclick="downloadTranscript('json')" title="Download as JSON file">
+        📊 Download Data
+      </button>
+      <button type="button" id="copyTranscriptBtn" class="secondary" onclick="copyTranscriptToClipboard()" title="Copy to clipboard">
+        📋 Copy Transcript
+      </button>
+    </div>
+    <div class="footer">
+      Choose one directive to proceed.
+      <span class="keyboard-hints">(Shortcuts: 1-5 to select, H for history, R to restart)</span>
+    </div>
     <button class="secondary hidden" id="restartBtn" type="button">Start New Game</button>
   </div>
+
+  <div class="panel hidden" id="historyPanel">
+    <div class="history-panel-header">
+      <h3>Decision Log</h3>
+      <button type="button" class="history-close" onclick="toggleHistoryPanel()">✖</button>
+    </div>
+    <div id="historyContent" class="history-content"></div>
+  </div>
+
+  <div class="panel historical-note-panel hidden" id="historicalNotePanel">
+    <div class="historical-note-header">
+      <h3 id="historicalNoteTitle">Historical Note</h3>
+      <button type="button" class="history-close" onclick="closeHistoricalNote()">✖</button>
+    </div>
+    <div id="historicalNoteText" class="historical-note-text"></div>
+    <button type="button" class="cta-button" onclick="closeHistoricalNote()">Continue</button>
+  </div>
+
   <div id="waitingOverlay" class="waiting-overlay hidden" role="status" aria-live="assertive">
     <div class="waiting-dialog">
       <div class="waiting-header">Dispatch Pending</div>
@@ -50,6 +83,7 @@
 const STORY = window.BENGAL_STORY || {};
 const GAME_VERSION = STORY.GAME_VERSION || 'v2.1.0';
 const OPENING_VIGNETTE = window.OPENING_VIGNETTE || null;
+const SAVE_KEY = 'bengal1905_autosave';
 
 const FALLBACK_VIGNETTE_PAGES = [
   {
@@ -431,11 +465,23 @@ function beginGameFlow() {
   document.getElementById('vignettePanel').classList.add('hidden');
   document.getElementById('statsPanel').classList.remove('hidden');
   document.getElementById('gamePanel').classList.remove('hidden');
-  gameState = newGameState();
-  gameReady = true;
-  renderStats(gameState);
-  updateVersionBadge(gameState.version || GAME_VERSION);
-  sendTurn(null);
+
+  // Check for existing save
+  const savedGame = loadGameState();
+  if (savedGame && confirm('Continue your previous game from ' + savedGame.date + '?')) {
+    gameState = savedGame;
+    gameReady = true;
+    renderStats(gameState);
+    updateVersionBadge(gameState.version || GAME_VERSION);
+    const data = buildSceneResponse(gameState.scene_id, gameState);
+    renderTurn(data);
+  } else {
+    gameState = newGameState();
+    gameReady = true;
+    renderStats(gameState);
+    updateVersionBadge(gameState.version || GAME_VERSION);
+    sendTurn(null);
+  }
 }
 
 const STATE_KEYS = ['date', 'legitimacy', 'local_stability', 'swadeshi_momentum', 'reputation', 'version', 'last_action'];
@@ -455,6 +501,13 @@ function newGameState() {
     scene_id: STORY.START_SCENE_ID,
     flags: [],
     history: [],
+    historyExpanded: false,
+    stat_history: {
+      legitimacy: [60],
+      local_stability: [60],
+      swadeshi_momentum: [40],
+      reputation: [50]
+    },
     log: [],
     game_status: { status: 'ongoing', reason: '', message: '' }
   };
@@ -479,6 +532,44 @@ function clamp(value, lo = 0, hi = 100) {
   const num = Number(value);
   if (Number.isNaN(num)) return lo;
   return Math.max(lo, Math.min(Math.round(num), hi));
+}
+
+function saveGameState() {
+  if (!gameState) return;
+  try {
+    const saveData = {
+      gameState: gameState,
+      savedAt: new Date().toISOString(),
+      version: GAME_VERSION
+    };
+    localStorage.setItem(SAVE_KEY, JSON.stringify(saveData));
+  } catch (err) {
+    console.warn('Could not save game state:', err);
+  }
+}
+
+function loadGameState() {
+  try {
+    const saved = localStorage.getItem(SAVE_KEY);
+    if (!saved) return null;
+    const { gameState: savedState, version } = JSON.parse(saved);
+    if (version !== GAME_VERSION) {
+      console.warn('Save version mismatch');
+      return null;
+    }
+    return savedState;
+  } catch (err) {
+    console.warn('Could not load game state:', err);
+    return null;
+  }
+}
+
+function clearGameState() {
+  try {
+    localStorage.removeItem(SAVE_KEY);
+  } catch (err) {
+    console.warn('Could not clear save:', err);
+  }
 }
 
 function flagSet(state) {
@@ -547,7 +638,8 @@ function buildSceneResponse(sceneId, state) {
   }
   ensureSceneDate(state, sceneId);
   const variant = selectVariant(scene, state) || {};
-  const narration = variant.narration || scene.narration || '';
+  let narration = variant.narration || scene.narration || '';
+  narration = injectMicroEvent(narration, state);
   const learned = variant.learned || scene.learned || '';
   const options = selectOptions(scene, state).map(opt => ({ id: opt.id, label: opt.label }));
   return { narration, learned, options };
@@ -565,6 +657,17 @@ function applyOption(state, option) {
   (option.set_flags || []).forEach(flag => flags.add(flag));
   (option.clear_flags || []).forEach(flag => flags.delete(flag));
   state.flags = Array.from(flags);
+
+  // Record stat snapshot
+  ['legitimacy', 'local_stability', 'swadeshi_momentum', 'reputation'].forEach(stat => {
+    if (!state.stat_history) {
+      state.stat_history = { legitimacy: [], local_stability: [], swadeshi_momentum: [], reputation: [] };
+    }
+    if (!state.stat_history[stat]) {
+      state.stat_history[stat] = [];
+    }
+    state.stat_history[stat].push(state[stat]);
+  });
 }
 
 function findOption(sceneId, choiceId, state) {
@@ -627,8 +730,23 @@ function advanceTurn(choiceId) {
       }
       applyOption(gameState, option);
       gameState.last_action = choiceId;
-      gameState.history.push(choiceId);
+      const historyEntry = {
+        turn: gameState.history.length + 1,
+        date: gameState.date,
+        choice_id: choiceId,
+        choice_label: option.label,
+        effects: option.effects || {},
+        flags_set: option.set_flags || [],
+        flags_cleared: option.clear_flags || []
+      };
+      gameState.history.push(historyEntry);
       gameState.scene_id = option.next || STORY.START_SCENE_ID;
+
+      // Check for historical notes
+      const nextScene = STORY.SCENES ? STORY.SCENES[gameState.scene_id] : null;
+      if (nextScene) {
+        checkHistoricalNote(nextScene, choiceId);
+      }
     }
     ensureSceneDate(gameState, gameState.scene_id);
     data = buildSceneResponse(gameState.scene_id, gameState);
@@ -651,6 +769,7 @@ function advanceTurn(choiceId) {
 
   data.state = sanitizeState(gameState);
   data.game_status = statusInfo;
+  saveGameState();
   return data;
 }
 
@@ -672,11 +791,15 @@ function renderStats(state) {
     const descriptor = getStatDescriptor(key, value);
     const tooltip = numeric !== null ? `title="Exact value: ${numeric}"` : '';
     const trendMarkup = getTrendMarkup(key, value);
+    const chartMarkup = state.stat_history && state.stat_history[key]
+      ? renderMiniChart(key, state.stat_history[key])
+      : '';
     return `
       <div class="stat ${statClass}">
         <span class="stat-label">${label}</span>
         <span class="stat-value" ${tooltip}>${descriptor}${trendMarkup}</span>
         <span class="stat-numeric">${numeric !== null ? numeric : '—'}</span>
+        ${chartMarkup}
       </div>
     `;
   }).join('');
@@ -798,6 +921,7 @@ function populateOptions(options) {
     b.onclick = () => sendTurn(normalized.id);
     optBox.appendChild(b);
   });
+  updateShortcutHints();
 }
 
 function setWaiting(isWaiting, message = '') {
@@ -891,11 +1015,309 @@ function restartGame() {
   resetInteractiveState();
   gameState = null;
   gameReady = false;
+  clearGameState();
   document.getElementById('gamePanel').classList.add('hidden');
   document.getElementById('statsPanel').classList.add('hidden');
   document.getElementById('vignettePanel').classList.remove('hidden');
   currentVignetteIndex = 0;
   showVignettePage(0);
+}
+
+function toggleHistoryPanel() {
+  const panel = document.getElementById('historyPanel');
+  const btn = document.getElementById('toggleHistoryBtn');
+  if (gameState.historyExpanded) {
+    panel.classList.add('hidden');
+    btn.textContent = '📜 View Decision Log';
+    gameState.historyExpanded = false;
+  } else {
+    panel.classList.remove('hidden');
+    renderHistoryPanel();
+    btn.textContent = '✖ Close Log';
+    gameState.historyExpanded = true;
+  }
+}
+
+function renderHistoryPanel() {
+  const container = document.getElementById('historyContent');
+  if (!gameState.history.length) {
+    container.innerHTML = '<p class="history-empty">No decisions recorded yet.</p>';
+    return;
+  }
+
+  const entries = gameState.history.map((entry) => {
+    const effectsHtml = Object.entries(entry.effects || {})
+      .map(([stat, val]) => {
+        const sign = val >= 0 ? '+' : '';
+        const statLabel = stat.replace(/_/g, ' ');
+        return `<span class="history-effect">${statLabel}: ${sign}${val}</span>`;
+      })
+      .join(' ');
+
+    const flagsHtml = entry.flags_set?.length
+      ? `<div class="history-flags">Flags: ${entry.flags_set.join(', ')}</div>`
+      : '';
+
+    return `
+      <div class="history-entry">
+        <div class="history-header">
+          <span class="history-turn">Turn ${entry.turn}</span>
+          <span class="history-date">${entry.date}</span>
+        </div>
+        <div class="history-choice">${entry.choice_label}</div>
+        <div class="history-effects">${effectsHtml}</div>
+        ${flagsHtml}
+      </div>
+    `;
+  }).join('');
+
+  container.innerHTML = entries;
+}
+
+function handleKeyboardShortcuts(event) {
+  if (event.target.tagName === 'INPUT' || event.target.tagName === 'TEXTAREA') {
+    return;
+  }
+
+  const key = event.key.toLowerCase();
+
+  // Number keys 1-5: select options
+  if (/^[1-5]$/.test(key)) {
+    const optionIndex = parseInt(key, 10) - 1;
+    const optionButtons = document.querySelectorAll('#options button.option:not(:disabled)');
+    if (optionButtons[optionIndex]) {
+      optionButtons[optionIndex].click();
+      event.preventDefault();
+    }
+    return;
+  }
+
+  // R: restart game
+  if (key === 'r') {
+    const restartBtn = document.getElementById('restartBtn');
+    if (restartBtn && !restartBtn.classList.contains('hidden')) {
+      if (confirm('Are you sure you want to restart? Your current game will be lost.')) {
+        restartBtn.click();
+      }
+      event.preventDefault();
+    }
+    return;
+  }
+
+  // H: toggle history
+  if (key === 'h') {
+    const historyBtn = document.getElementById('toggleHistoryBtn');
+    if (historyBtn && !historyBtn.disabled && !historyBtn.classList.contains('hidden')) {
+      historyBtn.click();
+      event.preventDefault();
+    }
+    return;
+  }
+
+  // Escape: close history panel
+  if (key === 'escape') {
+    if (gameState && gameState.historyExpanded) {
+      toggleHistoryPanel();
+      event.preventDefault();
+    }
+    return;
+  }
+}
+
+function updateShortcutHints() {
+  const options = document.querySelectorAll('#options button.option:not(:disabled)');
+  options.forEach((btn, idx) => {
+    if (idx < 5) {
+      if (!btn.querySelector('.shortcut-hint')) {
+        const hint = document.createElement('span');
+        hint.className = 'shortcut-hint';
+        hint.textContent = (idx + 1).toString();
+        btn.insertBefore(hint, btn.firstChild);
+      }
+    }
+  });
+}
+
+function generateTranscript() {
+  if (!gameState) return '';
+
+  const header = `BENGAL PARTITION CRISIS: DECISION TRANSCRIPT
+Game Version: ${gameState.version || GAME_VERSION}
+Final Date: ${gameState.date}
+Status: ${gameState.game_status?.status || 'unknown'}
+Generated: ${new Date().toLocaleString()}
+
+========================================
+FINAL STATISTICS
+========================================
+Legitimacy: ${gameState.legitimacy}
+Local Stability: ${gameState.local_stability}
+Swadeshi Momentum: ${gameState.swadeshi_momentum}
+Reputation: ${gameState.reputation}
+
+========================================
+DECISION LOG
+========================================
+`;
+
+  const decisions = gameState.history.map((entry) => {
+    const effectsText = Object.entries(entry.effects || {})
+      .map(([stat, val]) => `  ${stat}: ${val >= 0 ? '+' : ''}${val}`)
+      .join('\n');
+
+    const flagsText = entry.flags_set?.length
+      ? `\n  Flags set: ${entry.flags_set.join(', ')}`
+      : '';
+
+    return `Turn ${entry.turn} — ${entry.date}
+Decision: ${entry.choice_label}
+Effects:
+${effectsText}${flagsText}`;
+  }).join('\n\n---\n\n');
+
+  return header + decisions;
+}
+
+function downloadTranscript(format = 'txt') {
+  const transcript = generateTranscript();
+  if (!transcript) return;
+
+  let content, filename, mimeType;
+
+  if (format === 'json') {
+    content = JSON.stringify({
+      version: gameState.version || GAME_VERSION,
+      finalState: {
+        date: gameState.date,
+        stats: {
+          legitimacy: gameState.legitimacy,
+          local_stability: gameState.local_stability,
+          swadeshi_momentum: gameState.swadeshi_momentum,
+          reputation: gameState.reputation
+        },
+        status: gameState.game_status
+      },
+      history: gameState.history,
+      flags: gameState.flags,
+      exportedAt: new Date().toISOString()
+    }, null, 2);
+    filename = `bengal1905_${gameState.date}_transcript.json`;
+    mimeType = 'application/json';
+  } else {
+    content = transcript;
+    filename = `bengal1905_${gameState.date}_transcript.txt`;
+    mimeType = 'text/plain';
+  }
+
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function copyTranscriptToClipboard() {
+  const transcript = generateTranscript();
+  if (!transcript) return;
+
+  navigator.clipboard.writeText(transcript).then(() => {
+    const btn = document.getElementById('copyTranscriptBtn');
+    const originalText = btn.textContent;
+    btn.textContent = '✓ Copied!';
+    setTimeout(() => {
+      btn.textContent = originalText;
+    }, 2000);
+  }).catch(err => {
+    console.error('Could not copy:', err);
+    alert('Could not copy to clipboard. Please use the download option.');
+  });
+}
+
+function showHistoricalNote(note) {
+  if (!note || !note.text) return;
+
+  const panel = document.getElementById('historicalNotePanel');
+  const title = document.getElementById('historicalNoteTitle');
+  const text = document.getElementById('historicalNoteText');
+
+  title.textContent = note.title || 'Historical Note';
+  text.innerHTML = formatVignetteText(note.text);
+
+  panel.classList.remove('hidden');
+  scrollToTop();
+}
+
+function closeHistoricalNote() {
+  const panel = document.getElementById('historicalNotePanel');
+  panel.classList.add('hidden');
+}
+
+function checkHistoricalNote(scene, choiceId) {
+  const note = scene.historical_note;
+  if (!note) return;
+
+  if (note.trigger === 'on_enter') {
+    showHistoricalNote(note);
+    return;
+  }
+
+  if (note.trigger === 'on_choice' && note.choice_ids?.includes(choiceId)) {
+    showHistoricalNote(note);
+  }
+}
+
+function renderMiniChart(stat, values) {
+  if (!values || values.length < 2) return '';
+
+  const max = 100;
+  const min = 0;
+  const width = 80;
+  const height = 24;
+  const points = values.slice(-10); // Last 10 turns
+
+  const step = width / (points.length - 1);
+  const coords = points.map((val, idx) => {
+    const x = idx * step;
+    const y = height - ((val - min) / (max - min)) * height;
+    return `${x},${y}`;
+  }).join(' ');
+
+  return `<svg class="stat-chart" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+    <polyline points="${coords}" fill="none" stroke="currentColor" stroke-width="1.5"
+      stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`;
+}
+
+function selectMicroEvent(state) {
+  if (!window.MICRO_EVENTS) return null;
+  const flags = flagSet(state);
+  const eligible = window.MICRO_EVENTS.filter(evt => {
+    if (evt.requires_flags && evt.requires_flags.length) {
+      if (!evt.requires_flags.every(f => flags.has(f))) return false;
+    }
+    if (evt.forbids_flags && evt.forbids_flags.length) {
+      if (evt.forbids_flags.some(f => flags.has(f))) return false;
+    }
+    return Math.random() < evt.frequency;
+  });
+
+  if (!eligible.length) return null;
+  return eligible[Math.floor(Math.random() * eligible.length)];
+}
+
+function injectMicroEvent(narration, state) {
+  const microEvent = selectMicroEvent(state);
+  if (!microEvent) return narration;
+
+  const paragraphs = narration.split('\n\n');
+  if (paragraphs.length < 2) {
+    return narration + '\n\n' + microEvent.text;
+  }
+
+  paragraphs.splice(1, 0, microEvent.text);
+  return paragraphs.join('\n\n');
 }
 
 document.getElementById('vignetteNext').addEventListener('click', advanceVignette);
@@ -909,6 +1331,9 @@ document.getElementById('restartBtn').addEventListener('click', restartGame);
     vignettePages = getFallbackVignette();
   }
   showVignettePage(0);
+
+  // Add keyboard shortcuts
+  document.addEventListener('keydown', handleKeyboardShortcuts);
 })();
 </script>
 </body>

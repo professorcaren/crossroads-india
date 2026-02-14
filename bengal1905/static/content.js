@@ -34,6 +34,73 @@
     ],
   };
 
+  const MICRO_EVENTS = [
+    {
+      id: 'market_report',
+      text: '[Dispatch • Market Intelligence] The Burra Bazaar merchants report that swadeshi cloth sales have doubled in the past fortnight. British textile importers are growing nervous.',
+      frequency: 0.15
+    },
+    {
+      id: 'press_snippet',
+      text: '[Dispatch • Press Monitoring] The *Amrita Bazar Patrika* has published an editorial comparing the Partition to the Biblical destruction of Babel—unity shattered by imperial design.',
+      frequency: 0.12
+    },
+    {
+      id: 'student_committee',
+      text: '[Dispatch • Intelligence Bureau] CID officers note that student committees are now recruiting from smaller district towns, not just Calcutta and Dacca.',
+      frequency: 0.13
+    },
+    {
+      id: 'london_query',
+      text: '[Dispatch • London] The India Office requests your assessment of whether current measures are sufficient, or whether emergency legislation may become necessary.',
+      frequency: 0.08,
+      requires_flags: ['hardline']
+    },
+    {
+      id: 'missionary_report',
+      text: '[Dispatch • Mission Society] Baptist missionaries in Dacca report that Muslim and Hindu students at the mission school are increasingly refusing to sit together in prayer.',
+      frequency: 0.10,
+      requires_flags: ['muslim_loyalists']
+    },
+    {
+      id: 'merchant_delegation',
+      text: '[Dispatch • Commerce] A delegation of jute exporters waits in the anteroom, concerned that the boycott will spread to British shipping contracts.',
+      frequency: 0.11
+    },
+    {
+      id: 'bazaar_rumor',
+      text: '[Dispatch • Police Intelligence] A new pamphlet circulates in the bazaars, unsigned but well-printed—someone with resources is funding the distribution.',
+      frequency: 0.14
+    },
+    {
+      id: 'weather_note',
+      text: '[Dispatch • District Office] The monsoon rains have arrived late this year; harvests may be lighter than usual, which will make grain prices a political issue by autumn.',
+      frequency: 0.09
+    },
+    {
+      id: 'telegraph_traffic',
+      text: '[Dispatch • Telegraph Office] Message volume from district offices has tripled this month. The clerks request additional staff for encoding sensitive communications.',
+      frequency: 0.10
+    },
+    {
+      id: 'railway_security',
+      text: '[Dispatch • Railway Police] Picketing has extended to railway stations. Volunteers hand pamphlets to third-class passengers boarding trains to interior districts.',
+      frequency: 0.12
+    },
+    {
+      id: 'court_backlog',
+      text: '[Dispatch • High Court] The docket of sedition cases grows weekly. Chief Justice notes that prosecution timelines are stretching from weeks to months.',
+      frequency: 0.11,
+      requires_flags: ['hardline']
+    },
+    {
+      id: 'moderate_concern',
+      text: '[Dispatch • Political Intelligence] Moderate leaders express private concern that continued repression will drive recruits to radical committees they cannot control.',
+      frequency: 0.10,
+      requires_flags: ['moderate_outreach']
+    }
+  ];
+
   const BENGAL_STORY = {
     GAME_VERSION: "v2.3.0",
     START_SCENE_ID: "opening_decision",
@@ -45,7 +112,18 @@
       swadeshi_unstoppable:
         "The boycott has become unstoppable. Merchants refuse British cloth, students organize daily pickets, and even moderate leaders can no longer contain the movement. The Partition becomes politically untenable under your watch.",
       survived:
-        "You have held the line through the end of 1908. The crisis persists, but the province remains governable, and your position survives.",
+        `You have held the line through the end of 1908. The crisis persists, but the province remains governable, and your position survives.
+
+[Timeline • 1911 — The Partition Annulled]
+Three years later, Lord Hardinge's government announced the annulment of the Bengal Partition. The official explanation cited administrative practicality, but the reality was political: the swadeshi movement, communal tensions, and sustained resistance had made the partition untenable.
+
+The capital of British India was moved from Calcutta to Delhi. Eastern Bengal and Assam were dissolved. Bengal was reunited, though its divisions—communal, political, economic—would persist long after 1947.
+
+**What you accomplished:** You avoided the catastrophic collapse that would have forced London's hand earlier. You maintained enough legitimacy and stability to complete your tenure. Whether that was wisdom or merely survival, history leaves ambiguous.
+
+**What you could not control:** The structural contradictions of colonial rule. The partition attempted to manage nationalist mobilization by dividing Hindus and Muslims—but that division became self-fulfilling. The swadeshi boycott, communal politics, and secret societies born in 1905–1908 shaped the independence movement for decades.
+
+You were not the villain. But you were the instrument of a policy that deepened the fractures it claimed to administer.`,
     },
     SCENES: {
       opening_decision: {
@@ -164,6 +242,11 @@
       },
       pre_partition_rumors: {
         date: "1905-09-05",
+        historical_note: {
+          title: "The 'Divide and Rule' Strategy",
+          text: "While the phrase 'divide and rule' rarely appeared in official correspondence, internal British documents from this period reveal strategic thinking about weakening unified Indian nationalism. An 1888 memo from the Secretary of State noted that 'Congress represents only the Hindu population,' suggesting that cultivating separate Muslim political interests would serve imperial stability. The 1905 Partition was widely interpreted through this lens.",
+          trigger: "on_enter"
+        },
         variants: [
           {
             requires_flags: ["crackdown"],
@@ -377,6 +460,12 @@
       },
       boycott_wave: {
         date: "1906-01-20",
+        historical_note: {
+          title: "The Carlyle Circular Backlash",
+          text: "The actual Carlyle Circular of October 1905, issued by Education Director R.W. Carlyle, threatened to withdraw government recognition from schools whose students participated in political agitation. The circular became a rallying point for nationalists. Rabindranath Tagore called it an attempt to 'convert education into a penal institution.' Student leaders formed the Anti-Circular Society, and many wore expulsion as a badge of honor. The circular was quietly withdrawn in 1906 after it proved counterproductive, but the damage to British educational legitimacy persisted.",
+          trigger: "on_choice",
+          choice_ids: ["issue_carlyle_circular"]
+        },
         variants: [
           {
             requires_flags: ["hardline"],
@@ -1140,4 +1229,5 @@
 
   window.OPENING_VIGNETTE = OPENING_VIGNETTE;
   window.BENGAL_STORY = BENGAL_STORY;
+  window.MICRO_EVENTS = MICRO_EVENTS;
 })();
